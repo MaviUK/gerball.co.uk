@@ -9,18 +9,18 @@ const section=make('section',undefined,'card gb-reverse');
 const heading=make('div',undefined,'pb-top'),title=make('h2','Reverse paper bets');
 const refresh=make('button','Refresh reverse bets','secondary');refresh.type='button';
 heading.append(title,refresh);
-const info=make('p','Opposite of each original home/away bet at the same unit stake. Original draw bets are skipped. Reverse prices are the best bookmaker odds stored before the original bet was recorded.','pb-caption');
+const info=make('p','Opposite of each original home/away or over/under 2.5 goals bet at the same unit stake. Original draw bets are skipped. Reverse prices are the best bookmaker odds stored before the original bet was recorded.','pb-caption');
 const status=make('p','Loading reverse paper bets…','pb-caption');status.setAttribute('role','status');
 const metrics=make('div',undefined,'gb-reverse-metrics');
 const tableHost=make('div',undefined,'pb-table-wrap gb-reverse-table');
 section.append(heading,info,status,metrics,tableHost);
 const original=host.querySelector('.pb-ledger');if(original)original.insertAdjacentElement('afterend',section);else host.append(section);
-const names={H:'Home win',A:'Away win'};let controller=null,key='',lastLoad=0;
+const names={H:'Home win',A:'Away win',O25:'Over 2.5 goals',U25:'Under 2.5 goals'};let controller=null,key='',lastLoad=0;
 function selected(){const scope=root.document.getElementById('pb-ledger-scope')?.value||'today',input=root.document.getElementById('pb-ledger-date')?.value;if(scope==='history')return null;return scope==='today'?ukDate():input}
 const value=(n)=>Number.isFinite(Number(n))?Number(n).toFixed(2):'—';
 function render(data){
  const rows=data.records||[],summary=data.summary||{};
- status.textContent=rows.length+' original home/away selections eligible · '+(summary.bets||0)+' reverse bets with recorded prices · '+(summary.missing_odds||0)+' without available reverse odds.';
+ status.textContent=rows.length+' original selections eligible · '+(summary.bets||0)+' reverse bets with recorded prices · '+(summary.missing_odds||0)+' without available reverse odds.';
  metrics.replaceChildren();
  for(const [label,result] of [['Reverse bets',summary.bets??0],['Wins',summary.won??0],['Losses',summary.lost??0],['Pending',summary.pending??0],['Net units',(Number(summary.net_units)>0?'+':'')+value(summary.net_units)],['ROI',summary.roi_pct===null?'—':value(summary.roi_pct)+'%']]){
   const box=make('div',undefined,'gb-reverse-metric');box.append(make('small',label),make('strong',result));metrics.append(box);
