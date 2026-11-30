@@ -7,7 +7,7 @@ const ledger=host.querySelector('.pb-ledger');
 if(!intro||!ledger)return;
 const configs=[
  {id:'odds',label:'Odds model',short:'Original paper bets',caption:'Recorded selections, prices and unit results'},
- {id:'reverse',label:'Reverse bets',short:'Opposite H / A',caption:'Reverse paper bets · same units · no draws'},
+ {id:'reverse',label:'Reverse bets',short:'Opposite H / A & O / U',caption:'Reverse paper bets · same units · no draws'},
  {id:'extra',label:'Extra markets',short:'HT · FT · BTTS',caption:'Additional markets and saved experimental bets'},
  {id:'v1',label:'Form V1',short:'No bookmaker odds',caption:'Historical form and venue-based probabilities'},
  {id:'v2',label:'Form V2',short:'No bookmaker odds',caption:'Opponent strength, H2H and multi-market predictions'},
