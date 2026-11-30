@@ -15,9 +15,11 @@ const units=n=>finite(n)?(Number(n)>0?'+':Number(n)<0?'−':'')+decimal.format(M
 const count=n=>Number.isInteger(Number(n))?number.format(Number(n)):'—';
 const dateLabel=day=>dates.validDay(day)?fullDate.format(new Date(day+'T12:00:00Z')):'Overall';
 const currentDay=()=>dates.day(new Date());
-const periodKey=()=>state.model+'|'+state.month;
+const sources={reverse:'Best available odds',reverse_exchange:'Betfair Exchange',reverse_sportsbook:'Betfair Sportsbook'};
+const reportModel=()=>state.model==='reverse'?state.source:state.model;
+const periodKey=()=>reportModel()+'|'+state.month;
 const marketNames={H:'Home win',D:'Draw',A:'Away win',O25:'Over 2.5 goals',U25:'Under 2.5 goals',h2h_3_way_h1:'Half-time result',halftime_fulltime:'Half-time / full-time',btts:'Both teams to score',alternate_totals_cards:'Cards'};
-const state={model:models[host.dataset.paperTab]?host.dataset.paperTab:'odds',month:currentDay().slice(0,7),date:null,query:'',offset:0};
+const state={model:models[host.dataset.paperTab]?host.dataset.paperTab:'odds',month:currentDay().slice(0,7),date:null,query:'',offset:0,source:'reverse'};
 const cache=new Map();let controller=null,requestId=0,searchTimer=null,records=[],recordTotal=0,lastMonth='',lastLoaded=0;
 const PAGE=50;
 
@@ -39,7 +41,11 @@ for(const [id,label]of[['bets','Bets'],['won','Wins'],['lost','Losses'],['units'
 overview.append(netBox,statGrid);
 const summaryMeta=make('p','Loading saved results…','gb-pnl-summary-meta');
 const status=make('p','','gb-pnl-status');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
-summaryCard.append(heading,overview,summaryMeta,status);
+const sourceLabel=make('label',undefined,'gb-pnl-month-label'),sourceSelect=make('select');
+sourceSelect.id='gb-reverse-odds-source';sourceLabel.htmlFor=sourceSelect.id;sourceLabel.append(make('span','Odds source'),sourceSelect);
+for(const [id,name] of Object.entries(sources)){const option=make('option',name);option.value=id;sourceSelect.append(option)}
+sourceLabel.hidden=true;sourceLabel.style.marginBottom='12px';sourceLabel.style.gap='8px';
+summaryCard.append(heading,sourceLabel,overview,summaryMeta,status);
 
 const chartCard=make('section',undefined,'gb-pnl-chart-card'),chartHead=make('div',undefined,'gb-pnl-chart-head'),chartTitle=make('div');
 const chartSummary=make('p','Loading month…','gb-pnl-chart-summary');
@@ -109,11 +115,12 @@ function syncLegacyScope(){
  if(state.date){input.value=state.date;input.dispatchEvent(new Event('change',{bubbles:true}))}
 }
 function saveState(){
- try{const url=new URL(root.location.href);url.searchParams.set('paperMonth',state.month);if(state.date)url.searchParams.set('paperDay',state.date);else url.searchParams.delete('paperDay');root.history.replaceState(root.history.state,'',url.pathname+url.search+url.hash)}catch{/* Optional shareable state. */}
+ try{const url=new URL(root.location.href);url.searchParams.set('paperMonth',state.month);if(state.source!=='reverse')url.searchParams.set('reverseSource',state.source);else url.searchParams.delete('reverseSource');if(state.date)url.searchParams.set('paperDay',state.date);else url.searchParams.delete('paperDay');root.history.replaceState(root.history.state,'',url.pathname+url.search+url.hash)}catch{/* Optional shareable state. */}
 }
 function initialState(){
- state.month=currentDay().slice(0,7);state.date=null;
+ state.month=currentDay().slice(0,7);state.date=null;state.source='reverse';
  try{const params=new URL(root.location.href).searchParams,month=params.get('paperMonth'),date=params.get('paperDay');
+  const source=params.get('reverseSource');if(Object.hasOwn(sources,source))state.source=source;
   if(month&&math.monthDays(month).length&&month<=currentDay().slice(0,7))state.month=month;
   if(date&&dates.validDay(date)&&date<=currentDay()){state.date=date;state.month=date.slice(0,7)}
  }catch{/* Defaults use the current UK month. */}
@@ -123,7 +130,8 @@ function clearSummary(){netValue.textContent='—';netValue.className='';for(con
 function styleNet(node,value){node.classList.toggle('gb-pnl-positive',finite(value)&&Number(value)>0);node.classList.toggle('gb-pnl-negative',finite(value)&&Number(value)<0)}
 function showSummary(report){
  scopeTitle.textContent=state.date?dateLabel(state.date):'Overall';
- subtitle.textContent=models[state.model]+' · '+(state.date?'Daily results':'All recorded dates');
+ sourceLabel.hidden=state.model!=='reverse';sourceSelect.value=state.source;
+ subtitle.textContent=models[state.model]+' · '+(state.model==='reverse'?sources[state.source]+' · ':'')+(state.date?'Daily results':'All recorded dates');
  overall.setAttribute('aria-pressed',state.date?'false':'true');today.setAttribute('aria-pressed',state.date===currentDay()?'true':'false');
  betsTitle.textContent=state.date?'Bets · '+dateLabel(state.date):'All recorded bets';
  if(!report){clearSummary();return}
@@ -137,7 +145,7 @@ function showSummary(report){
  if(review)bits.push(review+' awaiting review');
  if(Number(s.missing_odds)>0)bits.push(count(s.missing_odds)+' without recorded odds');
  if(finite(s.roi_pct))bits.push('ROI '+decimal.format(Number(s.roi_pct))+'%');
- summaryMeta.textContent=bits.join(' · ')+'. P&L uses verified results; stakes include pending bets.';
+ summaryMeta.textContent=bits.join(' · ')+'. P&L uses verified results; stakes include pending bets.'+(state.model==='reverse'&&state.source==='reverse_exchange'?' Exchange commission excluded.':'');
 }
 function showChart(report){
  monthInput.value=state.month;monthInput.max=currentDay().slice(0,7);previous.disabled=state.month==='0001-01';next.disabled=state.month>=currentDay().slice(0,7);
@@ -220,7 +228,7 @@ function validate(data,key){
 async function load({append=false}={}){
  if(!active())return;
  if(!append)state.offset=0;
- const key={...state},token=++requestId;controller?.abort();const ctrl=new AbortController();controller=ctrl;
+ const key={...state,model:reportModel()},token=++requestId;controller?.abort();const ctrl=new AbortController();controller=ctrl;
  const cached=cache.get(periodKey());showSummary(cached);if(!append)showChart(cached);
  dashboard.setAttribute('aria-busy','true');refresh.disabled=true;more.disabled=true;
  status.classList.remove('gb-pnl-error');status.textContent='Updating saved results…';
@@ -252,6 +260,7 @@ function selectMonth(month){
  if(!math.monthDays(month).length||month>currentDay().slice(0,7)){monthInput.value=state.month;return}
  state.month=month;state.date=null;state.offset=0;syncLegacyScope();saveState();load();
 }
+sourceSelect.addEventListener('change',()=>{if(!Object.hasOwn(sources,sourceSelect.value))return;state.source=sourceSelect.value;state.offset=0;saveState();load()});
 overall.addEventListener('click',()=>selectDay(null));today.addEventListener('click',()=>selectDay(currentDay()));refresh.addEventListener('click',()=>load());
 previous.addEventListener('click',()=>selectMonth(math.shiftMonth(state.month,-1)));next.addEventListener('click',()=>selectMonth(math.shiftMonth(state.month,1)));
 monthInput.addEventListener('change',()=>selectMonth(monthInput.value));
