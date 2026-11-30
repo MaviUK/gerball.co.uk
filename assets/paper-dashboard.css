@@ -181,3 +181,6 @@ body.gb-paper-current main{padding-top:18px}
  #paperBets .gb-pnl-dashboard button{transition:none!important}
  #paperBets .gb-pnl-chart-scroll{scroll-behavior:auto}
 }
+
+/* Multi-select geography filters */
+.gb-pnl-geography{margin:12px 0;padding:10px 12px;border:1px solid var(--line,#354438);border-radius:8px}.gb-pnl-geography summary{cursor:pointer;font-weight:650}.gb-pnl-filter-body{display:grid;gap:12px;margin-top:12px}.gb-pnl-filter-body fieldset{min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:6px 12px;padding:10px;border:1px solid var(--line,#354438);border-radius:6px}.gb-pnl-filter-body legend{padding:0 6px;font-weight:600}.gb-pnl-filter-body label{display:flex;align-items:center;gap:8px;font-size:.87rem;min-height:28px}.gb-pnl-filter-body input[type=checkbox]{width:17px;height:17px;flex:0 0 auto}.gb-pnl-filter-note{margin:0;font-size:.85rem}.gb-pnl-filter-body button{justify-self:start}

@@ -17,9 +17,12 @@ const dateLabel=day=>dates.validDay(day)?fullDate.format(new Date(day+'T12:00:00
 const currentDay=()=>dates.day(new Date());
 const sources={reverse:'Best available odds',reverse_exchange:'Betfair Exchange',reverse_sportsbook:'Betfair Sportsbook'};
 const reportModel=()=>state.model==='reverse'?state.source:state.model;
-const periodKey=()=>reportModel()+'|'+state.month;
+const leagueGroups={England:[['E0','Premier League'],['E1','Championship'],['E2','League One'],['E3','League Two']],Scotland:[['SC0','Premiership'],['SC1','Championship'],['SC2','League One'],['SC3','League Two']],Germany:[['D1','Bundesliga'],['D2','2. Bundesliga']],Spain:[['SP1','La Liga'],['SP2','Segunda División']],Italy:[['I1','Serie A'],['I2','Serie B']],France:[['F1','Ligue 1'],['F2','Ligue 2']],Belgium:[['B1','Pro League']],Netherlands:[['N1','Eredivisie']],Portugal:[['P1','Primeira Liga']],Greece:[['G1','Super League']],Turkey:[['T1','Süper Lig']]};
+const allCodes=Object.values(leagueGroups).flat().map(([code])=>code);
+const effectiveLeagues=()=>{if(!state.countries.length&&!state.leagues.length)return null;return Object.entries(leagueGroups).filter(([country])=>!state.countries.length||state.countries.includes(country)).flatMap(([,entries])=>entries.map(([code])=>code)).filter(code=>!state.leagues.length||state.leagues.includes(code)).sort()};
+const periodKey=()=>reportModel()+'|'+state.month+'|'+JSON.stringify(effectiveLeagues());
 const marketNames={H:'Home win',D:'Draw',A:'Away win',O25:'Over 2.5 goals',U25:'Under 2.5 goals',h2h_3_way_h1:'Half-time result',halftime_fulltime:'Half-time / full-time',btts:'Both teams to score',alternate_totals_cards:'Cards'};
-const state={model:models[host.dataset.paperTab]?host.dataset.paperTab:'odds',month:currentDay().slice(0,7),date:null,query:'',offset:0,source:'reverse'};
+const state={model:models[host.dataset.paperTab]?host.dataset.paperTab:'odds',month:currentDay().slice(0,7),date:null,query:'',offset:0,source:'reverse',countries:[],leagues:[]};
 const cache=new Map();let controller=null,requestId=0,searchTimer=null,records=[],recordTotal=0,lastMonth='',lastLoaded=0;
 const PAGE=50;
 
@@ -45,7 +48,17 @@ const sourceLabel=make('label',undefined,'gb-pnl-month-label'),sourceSelect=make
 sourceSelect.id='gb-reverse-odds-source';sourceLabel.htmlFor=sourceSelect.id;sourceLabel.append(make('span','Odds source'),sourceSelect);
 for(const [id,name] of Object.entries(sources)){const option=make('option',name);option.value=id;sourceSelect.append(option)}
 sourceLabel.hidden=true;sourceLabel.style.marginBottom='12px';sourceLabel.style.gap='8px';
-summaryCard.append(heading,sourceLabel,overview,summaryMeta,status);
+const filters=make('details',undefined,'gb-pnl-geography'),filterTitle=make('summary','Country & league filters');
+const filterBody=make('div',undefined,'gb-pnl-filter-body'),countryGroup=make('fieldset'),leagueGroup=make('fieldset');
+countryGroup.append(make('legend','Countries (any selected)'));leagueGroup.append(make('legend','Leagues (any selected)'));
+const countryBoxes=new Map(),leagueBoxes=new Map();
+function addCheck(parent,map,id,name){const label=make('label'),input=make('input');input.type='checkbox';input.value=id;label.append(input,make('span',name));parent.append(label);map.set(id,input);input.addEventListener('change',()=>{state.countries=[...countryBoxes].filter(([,x])=>x.checked).map(([k])=>k);state.leagues=[...leagueBoxes].filter(([,x])=>x.checked).map(([k])=>k);state.offset=0;saveState();load()})}
+for(const [country,entries] of Object.entries(leagueGroups)){addCheck(countryGroup,countryBoxes,country,country);for(const [code,name] of entries)addCheck(leagueGroup,leagueBoxes,code,country+' · '+name)}
+const resetFilters=make('button','Clear country & league filters','secondary');resetFilters.type='button';resetFilters.addEventListener('click',()=>{state.countries=[];state.leagues=[];state.offset=0;saveState();load()});
+const filterNote=make('p','No selections means all. If both groups are selected, results must match both.','gb-pnl-filter-note');
+filterBody.append(countryGroup,leagueGroup,filterNote,resetFilters);filters.append(filterTitle,filterBody);
+function syncFilters(){for(const [k,x] of countryBoxes)x.checked=state.countries.includes(k);for(const [k,x] of leagueBoxes)x.checked=state.leagues.includes(k);const codes=effectiveLeagues();filterTitle.textContent='Country & league filters · '+(codes===null?'All leagues':codes.length+' of '+allCodes.length+' leagues');filterNote.textContent=codes?.length===0?'No leagues match this combination. Clear or change your selections.':'No selections means all. If both groups are selected, results must match both.'}
+summaryCard.append(heading,sourceLabel,filters,overview,summaryMeta,status);
 
 const chartCard=make('section',undefined,'gb-pnl-chart-card'),chartHead=make('div',undefined,'gb-pnl-chart-head'),chartTitle=make('div');
 const chartSummary=make('p','Loading month…','gb-pnl-chart-summary');
@@ -115,11 +128,12 @@ function syncLegacyScope(){
  if(state.date){input.value=state.date;input.dispatchEvent(new Event('change',{bubbles:true}))}
 }
 function saveState(){
- try{const url=new URL(root.location.href);url.searchParams.set('paperMonth',state.month);if(state.source!=='reverse')url.searchParams.set('reverseSource',state.source);else url.searchParams.delete('reverseSource');if(state.date)url.searchParams.set('paperDay',state.date);else url.searchParams.delete('paperDay');root.history.replaceState(root.history.state,'',url.pathname+url.search+url.hash)}catch{/* Optional shareable state. */}
+ try{const url=new URL(root.location.href);url.searchParams.set('paperMonth',state.month);for(const [param,values] of [['paperCountries',state.countries],['paperLeagues',state.leagues]]){if(values.length)url.searchParams.set(param,values.join(','));else url.searchParams.delete(param)}if(state.source!=='reverse')url.searchParams.set('reverseSource',state.source);else url.searchParams.delete('reverseSource');if(state.date)url.searchParams.set('paperDay',state.date);else url.searchParams.delete('paperDay');root.history.replaceState(root.history.state,'',url.pathname+url.search+url.hash)}catch{/* Optional shareable state. */}
 }
 function initialState(){
- state.month=currentDay().slice(0,7);state.date=null;state.source='reverse';
+ state.month=currentDay().slice(0,7);state.date=null;state.source='reverse';state.countries=[];state.leagues=[];
  try{const params=new URL(root.location.href).searchParams,month=params.get('paperMonth'),date=params.get('paperDay');
+  state.countries=[...new Set((params.get('paperCountries')||'').split(',').filter(v=>Object.hasOwn(leagueGroups,v)))];state.leagues=[...new Set((params.get('paperLeagues')||'').split(',').filter(v=>allCodes.includes(v)))];
   const source=params.get('reverseSource');if(Object.hasOwn(sources,source))state.source=source;
   if(month&&math.monthDays(month).length&&month<=currentDay().slice(0,7))state.month=month;
   if(date&&dates.validDay(date)&&date<=currentDay()){state.date=date;state.month=date.slice(0,7)}
@@ -130,7 +144,7 @@ function clearSummary(){netValue.textContent='—';netValue.className='';for(con
 function styleNet(node,value){node.classList.toggle('gb-pnl-positive',finite(value)&&Number(value)>0);node.classList.toggle('gb-pnl-negative',finite(value)&&Number(value)<0)}
 function showSummary(report){
  scopeTitle.textContent=state.date?dateLabel(state.date):'Overall';
- sourceLabel.hidden=state.model!=='reverse';sourceSelect.value=state.source;
+ syncFilters();sourceLabel.hidden=state.model!=='reverse';sourceSelect.value=state.source;
  subtitle.textContent=models[state.model]+' · '+(state.model==='reverse'?sources[state.source]+' · ':'')+(state.date?'Daily results':'All recorded dates');
  overall.setAttribute('aria-pressed',state.date?'false':'true');today.setAttribute('aria-pressed',state.date===currentDay()?'true':'false');
  betsTitle.textContent=state.date?'Bets · '+dateLabel(state.date):'All recorded bets';
@@ -218,6 +232,7 @@ function validateSummary(s){
  if(!s||!['bets','won','lost','pending','review','settled'].every(k=>Number.isInteger(Number(s[k]))&&Number(s[k])>=0)||!['units','units_settled','net_units'].every(k=>finite(s[k])))throw Error('The saved result totals are incomplete.');
 }
 function validate(data,key){
+ if(key.leagueFilter!==null&&JSON.stringify(data?.league_filter)!==JSON.stringify(key.leagueFilter))throw Error('League filter mismatch');
  if(data?.version!=='paper_dashboard_v1'||data.model!==key.model||data.month!==key.month||(data.date||null)!==key.date||data.query!==key.query||!Array.isArray(data.daily)||!Array.isArray(data.records)||!Number.isInteger(data.total_records)||data.total_records<0||Number(data.offset)!==key.offset)throw Error('The result report did not match the selected period.');
  validateSummary(data.summary);if(key.date)validateSummary(data.day_summary);
  const expected=math.monthDays(key.month);if(data.daily.length!==expected.length||new Set(data.daily.map(d=>d.date)).size!==expected.length||data.daily.some(d=>!expected.includes(d.date)))throw Error('Monthly history is incomplete.');
@@ -228,13 +243,13 @@ function validate(data,key){
 async function load({append=false}={}){
  if(!active())return;
  if(!append)state.offset=0;
- const key={...state,model:reportModel()},token=++requestId;controller?.abort();const ctrl=new AbortController();controller=ctrl;
+ const key={...state,model:reportModel(),leagueFilter:effectiveLeagues()},token=++requestId;controller?.abort();const ctrl=new AbortController();controller=ctrl;
  const cached=cache.get(periodKey());showSummary(cached);if(!append)showChart(cached);
  dashboard.setAttribute('aria-busy','true');refresh.disabled=true;more.disabled=true;
  status.classList.remove('gb-pnl-error');status.textContent='Updating saved results…';
  if(!append){records=[];list.replaceChildren();more.hidden=true;empty.hidden=false;empty.textContent='Loading bets…';listMeta.textContent=''}
  try{
-  const params=new URLSearchParams({model:key.model,month:key.month,limit:String(PAGE),offset:String(key.offset),q:key.query});if(key.date)params.set('date',key.date);
+  const params=new URLSearchParams({model:key.model,month:key.month,limit:String(PAGE),offset:String(key.offset),q:key.query});if(key.date)params.set('date',key.date);if(key.leagueFilter!==null)params.set('leagues',key.leagueFilter.join(','));
   const response=await root.fetch(CLOUD_URL+'/functions/v1/gerball-paper-dashboard?'+params,{headers:{apikey:CLOUD_KEY},signal:AbortSignal.any([ctrl.signal,AbortSignal.timeout(30000)])});
   if(!response.ok)throw Error('Saved results unavailable ('+response.status+').');
   const result=validate(await response.json(),key);

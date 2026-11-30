@@ -83,8 +83,11 @@ export function createHandler({env=name=>globalThis.Deno?.env.get(name),fetchImp
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers});
   if(request.method!=='GET')return json({error:'Use GET'},405);
   const params=new URL(request.url).searchParams;
-  if([...params.keys()].some(key=>!['model','month','date','q','limit','offset'].includes(key)||params.getAll(key).length!==1))
+  if([...params.keys()].some(key=>!['model','month','date','q','limit','offset','leagues'].includes(key)||params.getAll(key).length!==1))
    return json({error:'Supported parameters: model, month, date, q, limit, offset'},400);
+  const rawLeagues=params.get('leagues'),allowedLeagues=new Set(['B1','D1','D2','E0','E1','E2','E3','F1','F2','G1','I1','I2','N1','P1','SC0','SC1','SC2','SC3','SP1','SP2','T1']);
+  const leagues=rawLeagues===null?null:rawLeagues===''?[]:rawLeagues.split(',');
+  if(leagues!==null&&(leagues.length>21||new Set(leagues).size!==leagues.length||leagues.some(code=>!allowedLeagues.has(code))))return json({error:'Invalid league filters'},400);
   const today=ukDay(now()),model=params.get('model')??'odds',month=params.get('month')??today.slice(0,7),
    date=params.get('date'),rawQuery=params.get('q')??'',query=rawQuery.trim().toLowerCase(),
    rawLimit=params.get('limit')??'100',rawOffset=params.get('offset')??'0';
@@ -101,15 +104,15 @@ export function createHandler({env=name=>globalThis.Deno?.env.get(name),fetchImp
   const base=env('SUPABASE_URL'),role=keys(env('SUPABASE_SECRET_KEYS')).default||env('SUPABASE_SERVICE_ROLE_KEY');
   if(!base||typeof role!=='string'||!role)return json({error:'Service unavailable'},503);
   try{
-   const response=await fetchImpl(base.replace(/\/$/,'')+'/rest/v1/rpc/gerball_paper_dashboard',{
+   const response=await fetchImpl(base.replace(/\/$/,'')+'/rest/v1/rpc/gerball_paper_dashboard'+(leagues===null?'':'_filtered'),{
     method:'POST',headers:{'Content-Type':'application/json',apikey:role,
      ...(!role.startsWith('sb_secret_')?{Authorization:'Bearer '+role}:{})},
-    body:JSON.stringify({p_model:model,p_month:month+'-01',p_date:date,p_query:query,p_limit:+rawLimit,p_offset:+rawOffset}),
+    body:JSON.stringify({p_model:model,p_month:month+'-01',p_date:date,p_query:query,p_limit:+rawLimit,p_offset:+rawOffset,...(leagues===null?{}:{p_leagues:leagues})}),
     signal:AbortSignal.timeout(25000)
    });
    if(!response.ok)return json({error:'Paper results temporarily unavailable'},502);
    const value=await response.json();
-   if(!validReport(value,{model,month,date,query,limit:+rawLimit,offset:+rawOffset,today,todayEnd:ukDay(now())}))
+   if((leagues!==null&&(JSON.stringify(value?.league_filter)!==JSON.stringify(leagues)||!Array.isArray(value?.records)||value.records.some(record=>!leagues.includes(record.league))))||!validReport(value,{model,month,date,query,limit:+rawLimit,offset:+rawOffset,today,todayEnd:ukDay(now())}))
     return json({error:'Invalid paper results'},502);
    return json(value);
   }catch{return json({error:'Paper results temporarily unavailable'},502)}
