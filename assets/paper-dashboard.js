@@ -152,14 +152,14 @@ function showSummary(report){
  const s=state.date?(report.date===state.date?report.day_summary:report.daily.find(d=>d.date===state.date)):report.summary;
  if(!s){clearSummary();return}
  netValue.textContent=units(s.net_units);styleNet(netValue,s.net_units);
- for(const id of ['bets','won','lost'])statValues[id].textContent=count(s[id]);
+ for(const id of ['bets','won','lost'])statValues[id].textContent=count(id==='bets'?(s.total_bets??s.bets):s[id]);
  statValues.units.textContent=finite(s.units)?number.format(Number(s.units))+' u':'—';
  const pending=Number(s.pending||0),review=Number(s.review||0);
  const bits=[count(s.settled)+' settled',pending+' pending'];
  if(review)bits.push(review+' awaiting review');
  const recovery=report.recovery_summary;
  if(Number(recovery?.unrecovered??s.missing_odds)>0)bits.push(count(recovery?.unrecovered??s.missing_odds)+' still without odds');
- if(Number(recovery?.recovered)>0)bits.push(count(recovery.recovered)+' historical prices · '+units(recovery.net_units)+' additional P&L (separate from recorded totals)');
+ if(Number(s.missing_odds)>0&&recovery?.included_in_totals)bits.push(count(s.bets)+' with odds');
  if(finite(s.roi_pct))bits.push('ROI '+decimal.format(Number(s.roi_pct))+'%');
  summaryMeta.textContent=bits.join(' · ')+'. P&L uses verified results; stakes include pending bets.'+(state.model==='reverse'&&state.source==='reverse_exchange'?' Exchange commission excluded.':'');
 }
@@ -173,14 +173,14 @@ function showChart(report){
  const step=peak>50?10:peak>10?5:1,max=Math.ceil(peak/step)*step;
  axisTop.textContent=report?'+'+number.format(max):'—';axisBottom.textContent=report?'−'+number.format(max):'—';
  const month=report?.month_summary;
- chartSummary.textContent=report?monthDate.format(new Date(state.month+'-01T12:00:00Z'))+' · '+units(month?.net_units??report.daily.reduce((n,d)=>n+Number(d.net_units),0))+' · '+count(month?.bets??report.daily.reduce((n,d)=>n+Number(d.bets),0))+' bets':'Loading monthly results…';
+ chartSummary.textContent=report?monthDate.format(new Date(state.month+'-01T12:00:00Z'))+' · '+units(month?.net_units??report.daily.reduce((n,d)=>n+Number(d.net_units),0))+' · '+count(month?.total_bets??month?.bets??report.daily.reduce((n,d)=>n+Number(d.total_bets??d.bets),0))+' bets':'Loading monthly results…';
  for(const day of days){
   const d=byDay.get(day),future=day>currentDay(),chosen=day===state.date;
   const btn=button(undefined,'gb-pnl-day');btn.dataset.date=day;btn.disabled=future||!report;
   btn.setAttribute('aria-pressed',chosen?'true':'false');btn.classList.toggle('is-selected',chosen);btn.classList.toggle('is-today',day===currentDay());
   const net=Number(d?.net_units||0),pending=Number(d?.pending||0)+Number(d?.review||0);
-  btn.setAttribute('aria-label',dateLabel(day)+', '+(future?'future date':d?units(net)+', '+count(d.bets)+' bets'+(pending?', '+pending+' pending':''):'loading'));
-  btn.title=dateLabel(day)+(d?' · '+units(net)+' · '+count(d.bets)+' bets':'');
+  btn.setAttribute('aria-label',dateLabel(day)+', '+(future?'future date':d?units(net)+', '+count(d.total_bets??d.bets)+' bets'+(pending?', '+pending+' pending':''):'loading'));
+  btn.title=dateLabel(day)+(d?' · '+units(net)+' · '+count(d.total_bets??d.bets)+' bets':'');
   const track=make('span',undefined,'gb-pnl-track'),bar=make('span',undefined,'gb-pnl-bar');
   track.setAttribute('aria-hidden','true');bar.classList.toggle('is-negative',net<0);bar.classList.toggle('is-zero',net===0);bar.classList.toggle('is-pending',net===0&&pending>0);
   bar.style.setProperty('--bar-height',(Math.abs(net)/max*85)+'px');track.append(bar);
@@ -208,7 +208,7 @@ function betCard(row){
  pick.append(make('strong',pickText),make('small',row.bookmaker||(recovered?row.recovered_bookmaker:'Bookmaker unavailable')));
  const stake=make('div',undefined,'gb-pnl-bet-stake');stake.append(make('strong',finite(row.units)?number.format(Number(row.units))+' u':'—'),make('small',finite(row.odds)?'Odds '+decimal.format(Number(row.odds)):recovered?'Odds '+decimal.format(Number(row.recovered_odds)):'No recorded odds'));
  const result=make('div',undefined,'gb-pnl-bet-result'),settled=row.status==='settled';
- const label=recovered?(row.recovered_won===true?'Won':row.recovered_won===false?'Lost':'Pending'):row.status==='odds_unavailable'?'No bet · no odds':row.status==='review'?'Needs review':row.status==='void'||row.status==='push'?'Void':settled&&row.won===true?'Won':settled&&row.won===false?'Lost':settled?'Settled':'Pending';
+ const label=recovered?(row.recovered_won===true?'Won':row.recovered_won===false?'Lost':'Pending'):row.status==='odds_unavailable'?'Odds unavailable':row.status==='review'?'Needs review':row.status==='void'||row.status==='push'?'Void':settled&&row.won===true?'Won':settled&&row.won===false?'Lost':settled?'Settled':'Pending';
  const resultValue=make('strong',settled&&finite(row.net_units)?units(row.net_units):recovered&&finite(row.recovered_net_units)?units(row.recovered_net_units):row.status==='void'||row.status==='push'?'0.00 u':'—');
  if(settled)styleNet(resultValue,row.net_units);else if(recovered&&finite(row.recovered_net_units)){styleNet(resultValue,row.recovered_net_units);resultValue.title='Retrospective P&L — not included in original totals';}
  const badge=make('span',label,'gb-pnl-outcome '+(label==='Won'?'is-won':label==='Lost'?'is-lost':label==='Needs review'?'is-review':'is-pending'));
