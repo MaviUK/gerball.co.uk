@@ -64,8 +64,9 @@ export function validReport(value,expected){
   if(expected.model==='extra'){
    if(!['h2h_3_way_h1','halftime_fulltime','btts'].includes(record.market))return false;
   }else if(expected.model==='reverse'){
-   if(!['H','A'].includes(record.market)||!['H','A'].includes(record.original_market)||
-    record.market===record.original_market||record.original_id!==record.id)return false;
+   const opposite={H:'A',A:'H',O25:'U25',U25:'O25'};
+   if(!Object.hasOwn(opposite,record.original_market)||opposite[record.original_market]!==record.market||
+    record.original_id!==record.id)return false;
   }else if(!['H','D','A','O25','U25'].includes(record.market))return false;
   if(record.status==='odds_unavailable'){
    if(expected.model!=='reverse'||record.odds!==null||record.won!==null||record.net_units!==null)return false;
