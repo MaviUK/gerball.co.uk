@@ -69,6 +69,13 @@ const monthLabel=make('label',undefined,'gb-pnl-month-label'),monthInput=make('i
 monthInput.type='month';monthInput.id='gb-pnl-month';monthInput.value=state.month;monthInput.min='0001-01';monthInput.max=currentDay().slice(0,7);
 monthLabel.htmlFor=monthInput.id;monthLabel.append(make('span','Chart month','gb-pnl-sr-only'),monthInput);
 monthNav.append(previous,monthLabel,next);chartHead.append(chartTitle,monthNav);
+const monthlyStats=make('div',undefined,'gb-pnl-month-stats'),monthlyValues={};
+monthlyStats.setAttribute('role','group');monthlyStats.setAttribute('aria-label','Selected month statistics');
+for(const [id,label] of [['net_units','Net P&L'],['roi_pct','ROI'],['bets','Bets'],['won','Wins'],['lost','Losses'],['units','Units staked']]){
+ const stat=make('div',undefined,'gb-pnl-month-stat'),value=make('strong','—');
+ stat.append(make('span',label),value);monthlyStats.append(stat);monthlyValues[id]=value;
+}
+const monthlyMeta=make('p','', 'gb-pnl-month-meta');
 const legend=make('div',undefined,'gb-pnl-chart-legend');
 for(const [name,cls]of[['Profit','is-profit'],['Loss','is-loss'],['Pending','is-pending']])legend.append(make('span',name,cls));
 const chartArea=make('div',undefined,'gb-pnl-chart-area'),axis=make('div',undefined,'gb-pnl-axis');axis.setAttribute('aria-hidden','true');
@@ -79,7 +86,7 @@ zeroLine.setAttribute('aria-hidden','true');bars.setAttribute('role','group');ba
 plot.append(zeroLine,bars);chartScroll.append(plot);chartArea.append(axis,chartScroll);
 const chartNote=make('p','Tap a day to see its results and bets. Swipe the chart to see every day.','gb-pnl-chart-note');
 const selection=make('p','','gb-pnl-selection');selection.setAttribute('aria-live','polite');
-chartCard.append(chartHead,legend,chartArea,chartNote,selection);
+chartCard.append(chartHead,monthlyStats,monthlyMeta,legend,chartArea,chartNote,selection);
 
 const ledger=make('section',undefined,'gb-pnl-ledger'),ledgerHead=make('div',undefined,'gb-pnl-ledger-head');
 const betsTitle=make('h3','All recorded bets','gb-pnl-bets-heading');
@@ -173,7 +180,18 @@ function showChart(report){
  const step=peak>50?10:peak>10?5:1,max=Math.ceil(peak/step)*step;
  axisTop.textContent=report?'+'+number.format(max):'—';axisBottom.textContent=report?'−'+number.format(max):'—';
  const month=report?.month_summary;
- chartSummary.textContent=report?monthDate.format(new Date(state.month+'-01T12:00:00Z'))+' · '+units(month?.net_units??report.daily.reduce((n,d)=>n+Number(d.net_units),0))+' · '+count(month?.total_bets??month?.bets??report.daily.reduce((n,d)=>n+Number(d.total_bets??d.bets),0))+' bets':'Loading monthly results…';
+ chartSummary.textContent=monthDate.format(new Date(state.month+'-01T12:00:00Z'));
+ monthlyValues.net_units.textContent=units(month?.net_units);styleNet(monthlyValues.net_units,month?.net_units);
+ monthlyValues.roi_pct.textContent=finite(month?.roi_pct)?decimal.format(Number(month.roi_pct))+'%':'—';
+ styleNet(monthlyValues.roi_pct,month?.roi_pct);
+ for(const id of ['bets','won','lost']){const n=id==='bets'?(month?.total_bets??month?.bets):month?.[id];monthlyValues[id].textContent=finite(n)?count(n):'—'}
+ monthlyValues.units.textContent=finite(month?.units)?number.format(Number(month.units))+' u':'—';
+ if(month){
+  const parts=[count(month.settled)+' settled',count(month.pending)+' pending'];
+  if(Number(month.review)>0)parts.push(count(month.review)+' awaiting review');
+  if(Number(month.missing_odds)>0)parts.push(count(month.missing_odds)+' without odds');
+  monthlyMeta.textContent=parts.join(' · ');
+ }else monthlyMeta.textContent='Loading monthly results…';
  for(const day of days){
   const d=byDay.get(day),future=day>currentDay(),chosen=day===state.date;
   const btn=button(undefined,'gb-pnl-day');btn.dataset.date=day;btn.disabled=future||!report;
@@ -237,7 +255,7 @@ function validateSummary(s){
 function validate(data,key){
  if(key.leagueFilter!==null&&JSON.stringify(data?.league_filter)!==JSON.stringify(key.leagueFilter))throw Error('League filter mismatch');
  if(data?.version!=='paper_dashboard_v1'||data.model!==key.model||data.month!==key.month||(data.date||null)!==key.date||data.query!==key.query||!Array.isArray(data.daily)||!Array.isArray(data.records)||!Number.isInteger(data.total_records)||data.total_records<0||Number(data.offset)!==key.offset)throw Error('The result report did not match the selected period.');
- validateSummary(data.summary);if(key.date)validateSummary(data.day_summary);
+ validateSummary(data.summary);validateSummary(data.month_summary);if(key.date)validateSummary(data.day_summary);
  const expected=math.monthDays(key.month);if(data.daily.length!==expected.length||new Set(data.daily.map(d=>d.date)).size!==expected.length||data.daily.some(d=>!expected.includes(d.date)))throw Error('Monthly history is incomplete.');
  data.daily.forEach(validateSummary);
  if(data.records.length>PAGE||data.total_records>key.offset&&!data.records.length)throw Error('The bet list is incomplete.');
@@ -262,7 +280,7 @@ async function load({append=false}={}){
  }catch(error){
   if(token!==requestId||error.name==='AbortError')return;
   status.classList.add('gb-pnl-error');status.textContent='Could not update results. '+error.message+' Use Refresh to try again.';
-  if(!cached){clearSummary();summaryMeta.textContent='Results unavailable. No totals have been assumed.';chartSummary.textContent='Monthly results unavailable.'}
+  if(!cached){clearSummary();summaryMeta.textContent='Results unavailable. No totals have been assumed.';monthlyMeta.textContent='Monthly results unavailable.'}
   else summaryMeta.textContent+=' Showing the last successfully loaded report.';
   if(!append){empty.hidden=false;empty.textContent='The bet list could not be loaded.'}
  }finally{

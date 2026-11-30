@@ -184,3 +184,13 @@ body.gb-paper-current main{padding-top:18px}
 
 /* Multi-select geography filters */
 .gb-pnl-geography{margin:12px 0;padding:10px 12px;border:1px solid var(--line,#354438);border-radius:8px}.gb-pnl-geography summary{cursor:pointer;font-weight:650}.gb-pnl-filter-body{display:grid;gap:12px;margin-top:12px}.gb-pnl-filter-body fieldset{min-width:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(155px,1fr));gap:6px 12px;padding:10px;border:1px solid var(--line,#354438);border-radius:6px}.gb-pnl-filter-body legend{padding:0 6px;font-weight:600}.gb-pnl-filter-body label{display:flex;align-items:center;gap:8px;font-size:.87rem;min-height:28px}.gb-pnl-filter-body input[type=checkbox]{width:17px;height:17px;flex:0 0 auto}.gb-pnl-filter-note{margin:0;font-size:.85rem}.gb-pnl-filter-body button{justify-self:start}
+
+/* Selected month totals, independent of the selected day in the overall card. */
+#paperBets .gb-pnl-month-stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0;margin:18px 0 8px;padding:0;border:1px solid var(--pnl-line);border-radius:7px;background:#101c15;font-variant-numeric:tabular-nums}
+#paperBets .gb-pnl-month-stat{min-width:0;padding:12px 11px;border-left:1px solid var(--pnl-line)}
+#paperBets .gb-pnl-month-stat:first-child{border-left:0}
+#paperBets .gb-pnl-month-stat>span{display:block;font-size:12px;line-height:1.35;color:var(--pnl-muted);margin-bottom:5px}
+#paperBets .gb-pnl-month-stat>strong{display:block;font-size:clamp(17px,2.1vw,24px);line-height:1.25;letter-spacing:-.035em;overflow-wrap:anywhere;color:var(--pnl-ink)}
+#paperBets .gb-pnl-month-meta{margin:0 0 17px;font-size:13px;line-height:1.5;color:var(--pnl-muted)}
+@media(max-width:850px){#paperBets .gb-pnl-month-stats{grid-template-columns:repeat(3,minmax(0,1fr))}#paperBets .gb-pnl-month-stat:nth-child(4){border-left:0}#paperBets .gb-pnl-month-stat:nth-child(n+4){border-top:1px solid var(--pnl-line)}}
+@media(max-width:360px){#paperBets .gb-pnl-month-stat{padding:10px 7px}#paperBets .gb-pnl-month-stat>strong{font-size:17px}}
