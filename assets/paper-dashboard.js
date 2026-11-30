@@ -159,7 +159,7 @@ function showSummary(report){
  if(review)bits.push(review+' awaiting review');
  const recovery=report.recovery_summary;
  if(Number(recovery?.unrecovered??s.missing_odds)>0)bits.push(count(recovery?.unrecovered??s.missing_odds)+' still without odds');
- if(Number(recovery?.recovered)>0)bits.push(count(recovery.recovered)+' recovered · '+units(recovery.net_units)+' retrospective P&L (separate)');
+ if(Number(recovery?.recovered)>0)bits.push(count(recovery.recovered)+' historical prices · '+units(recovery.net_units)+' additional P&L (separate from recorded totals)');
  if(finite(s.roi_pct))bits.push('ROI '+decimal.format(Number(s.roi_pct))+'%');
  summaryMeta.textContent=bits.join(' · ')+'. P&L uses verified results; stakes include pending bets.'+(state.model==='reverse'&&state.source==='reverse_exchange'?' Exchange commission excluded.':'');
 }
@@ -205,13 +205,11 @@ function betCard(row){
  const pick=make('div',undefined,'gb-pnl-bet-selection');
  let pickText=marketNames[row.market]||row.market||'Selection';if(row.outcome)pickText+=' · '+row.outcome;
  const recovered=row.status==='odds_unavailable'&&finite(row.recovered_odds)&&Number(row.recovered_odds)>1;
- const recoveryLabels={stored_snapshot:'Saved pre-match snapshot',refresh_snapshot:'Saved refresh snapshot',football_data_preclosing:'Football-Data historical odds',football_data_closing:'Football-Data closing odds',api_prematch:'Recovered pre-match API odds'};
  pick.append(make('strong',pickText),make('small',row.bookmaker||(recovered?row.recovered_bookmaker:'Bookmaker unavailable')));
- if(recovered)pick.append(make('small',recoveryLabels[row.recovery_source]||'Recovered historical odds'));
- const stake=make('div',undefined,'gb-pnl-bet-stake');stake.append(make('strong',finite(row.units)?number.format(Number(row.units))+' u':'—'),make('small',finite(row.odds)?'Odds '+decimal.format(Number(row.odds)):recovered?'Recovered odds '+decimal.format(Number(row.recovered_odds)):'No recorded odds'));
+ const stake=make('div',undefined,'gb-pnl-bet-stake');stake.append(make('strong',finite(row.units)?number.format(Number(row.units))+' u':'—'),make('small',finite(row.odds)?'Odds '+decimal.format(Number(row.odds)):recovered?'Odds '+decimal.format(Number(row.recovered_odds)):'No recorded odds'));
  const result=make('div',undefined,'gb-pnl-bet-result'),settled=row.status==='settled';
- const label=recovered?(row.recovered_won===true?'Recovered · won':row.recovered_won===false?'Recovered · lost':'Recovered · pending'):row.status==='odds_unavailable'?'No bet · no odds':row.status==='review'?'Needs review':row.status==='void'||row.status==='push'?'Void':settled&&row.won===true?'Won':settled&&row.won===false?'Lost':settled?'Settled':'Pending';
- const resultValue=make('strong',settled&&finite(row.net_units)?units(row.net_units):recovered&&finite(row.recovered_net_units)?units(row.recovered_net_units)+'*':row.status==='void'||row.status==='push'?'0.00 u':'—');
+ const label=recovered?(row.recovered_won===true?'Won':row.recovered_won===false?'Lost':'Pending'):row.status==='odds_unavailable'?'No bet · no odds':row.status==='review'?'Needs review':row.status==='void'||row.status==='push'?'Void':settled&&row.won===true?'Won':settled&&row.won===false?'Lost':settled?'Settled':'Pending';
+ const resultValue=make('strong',settled&&finite(row.net_units)?units(row.net_units):recovered&&finite(row.recovered_net_units)?units(row.recovered_net_units):row.status==='void'||row.status==='push'?'0.00 u':'—');
  if(settled)styleNet(resultValue,row.net_units);else if(recovered&&finite(row.recovered_net_units)){styleNet(resultValue,row.recovered_net_units);resultValue.title='Retrospective P&L — not included in original totals';}
  const badge=make('span',label,'gb-pnl-outcome '+(label==='Won'?'is-won':label==='Lost'?'is-lost':label==='Needs review'?'is-review':'is-pending'));
  if((settled||recovered&&typeof row.recovered_won==='boolean')&&finite(row.home_goals)&&finite(row.away_goals))badge.append(make('span',' · '+row.home_goals+'–'+row.away_goals));
