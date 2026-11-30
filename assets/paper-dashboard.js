@@ -145,9 +145,9 @@ function styleNet(node,value){node.classList.toggle('gb-pnl-positive',finite(val
 function showSummary(report){
  scopeTitle.textContent=state.date?dateLabel(state.date):'Overall';
  syncFilters();sourceLabel.hidden=state.model!=='reverse';sourceSelect.value=state.source;
- subtitle.textContent=models[state.model]+' · '+(state.model==='reverse'?sources[state.source]+' · ':'')+(state.date?'Daily results':'All recorded dates');
+ subtitle.textContent=models[state.model]+' · '+(state.model==='reverse'?sources[state.source]+' · ':'')+(state.date?'Daily results':state.model==='odds'||state.model==='reverse'?'2026/27 season to date':'All recorded dates');
  overall.setAttribute('aria-pressed',state.date?'false':'true');today.setAttribute('aria-pressed',state.date===currentDay()?'true':'false');
- betsTitle.textContent=state.date?'Bets · '+dateLabel(state.date):'All recorded bets';
+ betsTitle.textContent=state.date?'Bets · '+dateLabel(state.date):'All season bets';
  if(!report){clearSummary();return}
  const s=state.date?(report.date===state.date?report.day_summary:report.daily.find(d=>d.date===state.date)):report.summary;
  if(!s){clearSummary();return}
@@ -161,7 +161,7 @@ function showSummary(report){
  if(Number(recovery?.unrecovered??s.missing_odds)>0)bits.push(count(recovery?.unrecovered??s.missing_odds)+' still without odds');
  if(Number(s.missing_odds)>0&&recovery?.included_in_totals)bits.push(count(s.bets)+' with odds');
  if(finite(s.roi_pct))bits.push('ROI '+decimal.format(Number(s.roi_pct))+'%');
- summaryMeta.textContent=bits.join(' · ')+'. P&L uses verified results; stakes include pending bets.'+(state.model==='reverse'&&state.source==='reverse_exchange'?' Exchange commission excluded.':'');
+ summaryMeta.textContent=bits.join(' · ')+'. P&L uses verified results; stakes include pending bets.'+((report.historical_summary?.selections||0)>0?' Includes '+count(report.historical_summary.selections)+' reconstructed selections using archived pre-match prices, not live recorded bets.':'')+(state.model==='reverse'&&state.source==='reverse_exchange'?' Exchange commission excluded.':'');
 }
 function showChart(report){
  monthInput.value=state.month;monthInput.max=currentDay().slice(0,7);previous.disabled=state.month==='0001-01';next.disabled=state.month>=currentDay().slice(0,7);
@@ -201,7 +201,7 @@ function ensureVisible(el){if(!el)return;const left=el.offsetLeft;if(left<chartS
 function betCard(row){
  const card=make('article',undefined,'gb-pnl-bet'),fixture=make('div',undefined,'gb-pnl-bet-fixture');
  const stamp=Number.isFinite(Date.parse(row.kickoff_at))?shortDate.format(new Date(row.kickoff_at))+' UK':dateLabel(row.fixture_date);
- fixture.append(make('h4',(row.home||'Unknown team')+' v '+(row.away||'Unknown team')),make('small',[row.league,stamp].filter(Boolean).join(' · ')));
+ fixture.append(make('h4',(row.home||'Unknown team')+' v '+(row.away||'Unknown team')),make('small',[row.league,stamp,row.reconstructed?'Historical replay':null].filter(Boolean).join(' · ')));
  const pick=make('div',undefined,'gb-pnl-bet-selection');
  let pickText=marketNames[row.market]||row.market||'Selection';if(row.outcome)pickText+=' · '+row.outcome;
  const recovered=row.status==='odds_unavailable'&&finite(row.recovered_odds)&&Number(row.recovered_odds)>1;
@@ -227,7 +227,7 @@ function showList(report,append){
  list.replaceChildren();for(const row of records)list.append(betCard(row));
  empty.hidden=records.length>0;
  empty.textContent=state.query?'No bets match this search.':state.date?'No paper bets recorded on '+dateLabel(state.date)+'.':'No paper bets recorded for this model yet.';
- listMeta.textContent=(state.query?'Search results · ':'')+(recordTotal?number.format(records.length)+' of '+number.format(recordTotal)+' recorded selections':'0 recorded selections')+(state.query?' · P&L figures show the full selected period.':'');
+ listMeta.textContent=(state.query?'Search results · ':'')+(recordTotal?number.format(records.length)+' of '+number.format(recordTotal)+' selections':'0 recorded selections')+(state.query?' · P&L figures show the full selected period.':'');
  more.hidden=records.length>=recordTotal;more.disabled=false;
  return true;
 }
