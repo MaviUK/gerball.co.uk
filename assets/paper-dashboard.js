@@ -69,6 +69,7 @@ const monthLabel=make('label',undefined,'gb-pnl-month-label'),monthInput=make('i
 monthInput.type='month';monthInput.id='gb-pnl-month';monthInput.value=state.month;monthInput.min='0001-01';monthInput.max=currentDay().slice(0,7);
 monthLabel.htmlFor=monthInput.id;monthLabel.append(make('span','Chart month','gb-pnl-sr-only'),monthInput);
 monthNav.append(previous,monthLabel,next);chartHead.append(chartTitle,monthNav);
+const statsScope=make('p','','gb-pnl-chart-summary');statsScope.setAttribute('aria-live','polite');
 const monthlyStats=make('div',undefined,'gb-pnl-month-stats'),monthlyValues={};
 monthlyStats.setAttribute('role','group');monthlyStats.setAttribute('aria-label','Selected month statistics');
 for(const [id,label] of [['net_units','Net P&L'],['roi_pct','ROI'],['bets','Bets'],['won','Wins'],['lost','Losses'],['units','Units staked']]){
@@ -86,7 +87,7 @@ zeroLine.setAttribute('aria-hidden','true');bars.setAttribute('role','group');ba
 plot.append(zeroLine,bars);chartScroll.append(plot);chartArea.append(axis,chartScroll);
 const chartNote=make('p','Tap a day to see its results and bets. Swipe the chart to see every day.','gb-pnl-chart-note');
 const selection=make('p','','gb-pnl-selection');selection.setAttribute('aria-live','polite');
-chartCard.append(chartHead,monthlyStats,monthlyMeta,legend,chartArea,chartNote,selection);
+chartCard.append(chartHead,statsScope,monthlyStats,monthlyMeta,legend,chartArea,chartNote,selection);
 
 const ledger=make('section',undefined,'gb-pnl-ledger'),ledgerHead=make('div',undefined,'gb-pnl-ledger-head');
 const betsTitle=make('h3','All recorded bets','gb-pnl-bets-heading');
@@ -179,19 +180,22 @@ function showChart(report){
  const peak=Math.max(1,...(report?.daily||[]).map(d=>Math.abs(Number(d.net_units)||0)));
  const step=peak>50?10:peak>10?5:1,max=Math.ceil(peak/step)*step;
  axisTop.textContent=report?'+'+number.format(max):'—';axisBottom.textContent=report?'−'+number.format(max):'—';
- const month=report?.month_summary;
- chartSummary.textContent=monthDate.format(new Date(state.month+'-01T12:00:00Z'));
- monthlyValues.net_units.textContent=units(month?.net_units);styleNet(monthlyValues.net_units,month?.net_units);
- monthlyValues.roi_pct.textContent=finite(month?.roi_pct)?decimal.format(Number(month.roi_pct))+'%':'—';
- styleNet(monthlyValues.roi_pct,month?.roi_pct);
- for(const id of ['bets','won','lost']){const n=id==='bets'?(month?.total_bets??month?.bets):month?.[id];monthlyValues[id].textContent=finite(n)?count(n):'—'}
- monthlyValues.units.textContent=finite(month?.units)?number.format(Number(month.units))+' u':'—';
- if(month){
-  const parts=[count(month.settled)+' settled',count(month.pending)+' pending'];
-  if(Number(month.review)>0)parts.push(count(month.review)+' awaiting review');
-  if(Number(month.missing_odds)>0)parts.push(count(month.missing_odds)+' without odds');
+ const monthName=monthDate.format(new Date(state.month+'-01T12:00:00Z'));
+ chartSummary.textContent=monthName;
+ const period=state.date?(report?.date===state.date?(report?.day_summary??byDay.get(state.date)):byDay.get(state.date)):report?.month_summary;
+ statsScope.textContent=state.date?dateLabel(state.date)+' · Daily totals':monthName+' · Monthly totals';
+ monthlyStats.setAttribute('aria-label',statsScope.textContent);
+ monthlyValues.net_units.textContent=units(period?.net_units);styleNet(monthlyValues.net_units,period?.net_units);
+ monthlyValues.roi_pct.textContent=finite(period?.roi_pct)?decimal.format(Number(period.roi_pct))+'%':'—';
+ styleNet(monthlyValues.roi_pct,period?.roi_pct);
+ for(const id of ['bets','won','lost']){const n=id==='bets'?(period?.total_bets??period?.bets):period?.[id];monthlyValues[id].textContent=finite(n)?count(n):'—'}
+ monthlyValues.units.textContent=finite(period?.units)?number.format(Number(period.units))+' u':'—';
+ if(period){
+  const parts=[count(period.settled)+' settled',count(period.pending)+' awaiting verification'];
+  if(Number(period.review)>0)parts.push(count(period.review)+' awaiting review');
+  if(Number(period.missing_odds)>0)parts.push(count(period.missing_odds)+' without odds');
   monthlyMeta.textContent=parts.join(' · ');
- }else monthlyMeta.textContent='Loading monthly results…';
+ }else monthlyMeta.textContent=state.date?'Loading daily results…':'Loading monthly results…';
  for(const day of days){
   const d=byDay.get(day),future=day>currentDay(),chosen=day===state.date;
   const btn=button(undefined,'gb-pnl-day');btn.dataset.date=day;btn.disabled=future||!report;
@@ -211,7 +215,7 @@ function showChart(report){
    options[position]?.focus({preventScroll:true});ensureVisible(options[position]);
   });bars.append(btn);
  }
- selection.textContent=state.date?dateLabel(state.date)+' selected. The figures above and bets below show this day.':'Showing overall results. Choose a day to view its breakdown.';
+ selection.textContent=state.date?dateLabel(state.date)+' selected. The figures above and bets below show this day. Tap the same day again for monthly totals.':'Monthly totals shown above. Choose a day to view its statistics and bets.';
  if(oldFocus)bars.querySelector('[data-date="'+oldFocus+'"]')?.focus({preventScroll:true});
  const chartKey=periodKey();if(chartKey!==lastMonth){lastMonth=chartKey;const target=state.date||(state.month===currentDay().slice(0,7)?currentDay():report?.daily.find(d=>d.bets>0)?.date||days[0]);ensureVisible(bars.querySelector('[data-date="'+target+'"]'))}
 }
@@ -323,7 +327,7 @@ async function load({append=false}={}){
  }catch(error){
   if(token!==requestId||error.name==='AbortError')return;
   status.classList.add('gb-pnl-error');status.textContent='Could not update results. '+error.message+' Use Refresh to try again.';
-  if(!cached){clearSummary();summaryMeta.textContent='Results unavailable. No totals have been assumed.';monthlyMeta.textContent='Monthly results unavailable.'}
+  if(!cached){clearSummary();summaryMeta.textContent='Results unavailable. No totals have been assumed.';monthlyMeta.textContent=state.date?'Daily results unavailable.':'Monthly results unavailable.'}
   else summaryMeta.textContent+=' Showing the last successfully loaded report.';
   if(!append){empty.hidden=false;empty.textContent='The bet list could not be loaded.'}
  }finally{
