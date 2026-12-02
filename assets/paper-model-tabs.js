@@ -8,6 +8,8 @@ if(!intro||!ledger)return;
 const configs=[
  {id:'odds',label:'Odds model',short:'Original paper bets',caption:'Recorded selections, prices and unit results'},
  {id:'reverse',label:'Reverse bets',short:'Opposite H / A & O / U',caption:'Reverse paper bets · same units · no draws'},
+ {id:'reverse_v2',label:'Reverse V2',short:'Refined odds bands',caption:'Retrospective paper-bet research using best available archived prices'},
+ {id:'reverse_v3',label:'Reverse V3',short:'Selected league and market groups',caption:'Paper research only; flat or original-weight singles'},
  {id:'extra',label:'Extra markets',short:'HT · FT · BTTS',caption:'Additional markets and saved experimental bets'},
  {id:'v1',label:'Form V1',short:'No bookmaker odds',caption:'Historical form and venue-based probabilities'},
  {id:'v2',label:'Form V2',short:'No bookmaker odds',caption:'Opponent strength, H2H and multi-market predictions'},

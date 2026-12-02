@@ -57,6 +57,40 @@ for(const mutate of [
  result=report();mutate(result);
  assert.equal((await handler(request())).status,502,'Invalid upstream data must fail closed');
 }
+// The new reports must retain the existing application-key and result-validation contract.
+function reverseResearch(model='reverse_v3'){
+ const flat=model==='reverse_v3_flat',s=flat?{...summary,units:3,units_settled:2,net_units:.5,roi_pct:25}:{...summary};
+ const version=model==='reverse_v2'?'reverse_v2_price_bands_1':'reverse_v3_league_market_1';
+ return report({model,summary:s,month_summary:{...s},
+  daily:Array.from({length:30},(_,i)=>({...(i===24?s:zero()),date:'2026-11-'+String(i+1).padStart(2,'0'),is_future:i>=27})),
+  records:[{...report().records[0],original_id:1,original_market:'H',market:'A',league:'T1',season:'2627',
+   model_version:version,v3_retrospective:true,original_units:2,units:flat?1:2,odds:2.5,net_units:flat?1.5:3}]});
+}
+for(const model of ['reverse_v2','reverse_v3','reverse_v3_flat']){
+ result=reverseResearch(model);
+ assert.equal(validReport(result,{...expected,model}),true,model+' valid report');
+ assert.equal((await handler(request('?model='+model))).status,200,model+' accepted');
+ assert.equal(JSON.parse(calls.at(-1).options.body).p_model,model);
+ const n=calls.length;
+ assert.equal((await handler(request('?model='+model,'GET','wrong'))).status,401);
+ assert.equal(calls.length,n,'Invalid key cannot access research results');
+}
+for(const mutate of [
+ x=>x.records[0].league='E0',x=>x.records[0].league='P1',
+ x=>x.records[0].odds=2,x=>x.records[0].odds=4,x=>x.records[0].odds=1.49,
+ x=>x.records[0].v3_retrospective=false,x=>x.records[0].season='2526',
+ x=>x.records[0].model_version='reverse_v2_price_bands_1',x=>x.records[0].original_market='D',
+ x=>x.records[0].original_id=2,x=>x.records[0].original_units=5
+]){
+ result=reverseResearch();mutate(result);
+ assert.equal((await handler(request('?model=reverse_v3'))).status,502,'Invalid V3 row must fail closed');
+}
+result=reverseResearch('reverse_v3_flat');result.records[0].units=2;
+assert.equal((await handler(request('?model=reverse_v3_flat'))).status,502,'Flat report must use one unit');
+result=reverseResearch();result.league_filter=['T1'];
+assert.equal((await handler(request('?model=reverse_v3&leagues=T1'))).status,200,'League filter supported');
+result.league_filter=['I1'];
+assert.equal((await handler(request('?model=reverse_v3&leagues=T1'))).status,502,'Mismatched league filter rejected');
 result=report();fail=true;
 response=await handler(request());
 assert.equal(response.status,502);

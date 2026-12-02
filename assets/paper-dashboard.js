@@ -2,7 +2,7 @@
 const doc=root.document,host=doc.getElementById('paperBets'),view=doc.getElementById('view-picks');
 const dates=root.GerballPaperDates,math=root.GerballPaperDashboardMath;
 if(!host||!view||!dates||!math||!host.querySelector('.gb-paper-tabs'))return;
-const models={odds:'Odds model',reverse:'Reverse bets',extra:'Extra markets'};
+const models={odds:'Odds model',reverse:'Reverse bets',reverse_v2:'Reverse V2',reverse_v3:'Reverse V3',extra:'Extra markets'};
 const make=(tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n};
 const button=(text,cls='secondary')=>{const n=make('button',text,cls);n.type='button';return n};
 const fullDate=new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/London',day:'numeric',month:'long',year:'numeric'});
@@ -16,13 +16,14 @@ const count=n=>Number.isInteger(Number(n))?number.format(Number(n)):'—';
 const dateLabel=day=>dates.validDay(day)?fullDate.format(new Date(day+'T12:00:00Z')):'Overall';
 const currentDay=()=>dates.day(new Date());
 const sources={reverse:'Best available odds',reverse_exchange:'Betfair Exchange',reverse_sportsbook:'Betfair Sportsbook'};
-const reportModel=()=>state.model==='reverse'?state.source:state.model;
+const v3Modes={reverse_v3_flat:'Flat 1-unit singles',reverse_v3:'Original 1–5 unit weights'};
+const reportModel=()=>state.model==='reverse'?state.source:state.model==='reverse_v3'?state.v3Mode:state.model;
 const leagueGroups={England:[['E0','Premier League'],['E1','Championship'],['E2','League One'],['E3','League Two']],Scotland:[['SC0','Premiership'],['SC1','Championship'],['SC2','League One'],['SC3','League Two']],Germany:[['D1','Bundesliga'],['D2','2. Bundesliga']],Spain:[['SP1','La Liga'],['SP2','Segunda División']],Italy:[['I1','Serie A'],['I2','Serie B']],France:[['F1','Ligue 1'],['F2','Ligue 2']],Belgium:[['B1','Pro League']],Netherlands:[['N1','Eredivisie']],Portugal:[['P1','Primeira Liga']],Greece:[['G1','Super League']],Turkey:[['T1','Süper Lig']]};
 const allCodes=Object.values(leagueGroups).flat().map(([code])=>code);
 const effectiveLeagues=()=>{if(!state.countries.length&&!state.leagues.length)return null;return Object.entries(leagueGroups).filter(([country])=>!state.countries.length||state.countries.includes(country)).flatMap(([,entries])=>entries.map(([code])=>code)).filter(code=>!state.leagues.length||state.leagues.includes(code)).sort()};
 const periodKey=()=>reportModel()+'|'+state.month+'|'+JSON.stringify(effectiveLeagues());
 const marketNames={H:'Home win',D:'Draw',A:'Away win',O25:'Over 2.5 goals',U25:'Under 2.5 goals',h2h_3_way_h1:'Half-time result',halftime_fulltime:'Half-time / full-time',btts:'Both teams to score',alternate_totals_cards:'Cards'};
-const state={model:models[host.dataset.paperTab]?host.dataset.paperTab:'odds',month:currentDay().slice(0,7),date:null,query:'',offset:0,source:'reverse',countries:[],leagues:[]};
+const state={model:models[host.dataset.paperTab]?host.dataset.paperTab:'odds',month:currentDay().slice(0,7),date:null,query:'',offset:0,source:'reverse',v3Mode:'reverse_v3_flat',countries:[],leagues:[]};
 const cache=new Map();let controller=null,requestId=0,searchTimer=null,records=[],recordTotal=0,lastMonth='',lastLoaded=0;
 const PAGE=50;
 
@@ -48,6 +49,13 @@ const sourceLabel=make('label',undefined,'gb-pnl-month-label'),sourceSelect=make
 sourceSelect.id='gb-reverse-odds-source';sourceLabel.htmlFor=sourceSelect.id;sourceLabel.append(make('span','Odds source'),sourceSelect);
 for(const [id,name] of Object.entries(sources)){const option=make('option',name);option.value=id;sourceSelect.append(option)}
 sourceLabel.hidden=true;sourceLabel.style.marginBottom='12px';sourceLabel.style.gap='8px';
+const v3Label=make('label',undefined,'gb-pnl-month-label'),v3Select=make('select');
+v3Select.id='gb-v3-stake-mode';v3Label.htmlFor=v3Select.id;
+v3Label.append(make('span','Paper staking'),v3Select);
+for(const [id,name] of Object.entries(v3Modes)){const option=make('option',name);option.value=id;v3Select.append(option)}
+v3Label.hidden=true;v3Label.style.marginBottom='12px';v3Label.style.gap='8px';
+const researchNote=make('p','','gb-pnl-summary-meta');
+researchNote.hidden=true;
 const filters=make('details',undefined,'gb-pnl-geography'),filterTitle=make('summary','Country & league filters');
 const filterBody=make('div',undefined,'gb-pnl-filter-body'),countryGroup=make('fieldset'),leagueGroup=make('fieldset');
 countryGroup.append(make('legend','Countries (any selected)'));leagueGroup.append(make('legend','Leagues (any selected)'));
@@ -58,7 +66,7 @@ const resetFilters=make('button','Clear country & league filters','secondary');r
 const filterNote=make('p','No selections means all. If both groups are selected, results must match both.','gb-pnl-filter-note');
 filterBody.append(countryGroup,leagueGroup,filterNote,resetFilters);filters.append(filterTitle,filterBody);
 function syncFilters(){for(const [k,x] of countryBoxes)x.checked=state.countries.includes(k);for(const [k,x] of leagueBoxes)x.checked=state.leagues.includes(k);const codes=effectiveLeagues();filterTitle.textContent='Country & league filters · '+(codes===null?'All leagues':codes.length+' of '+allCodes.length+' leagues');filterNote.textContent=codes?.length===0?'No leagues match this combination. Clear or change your selections.':'No selections means all. If both groups are selected, results must match both.'}
-summaryCard.append(heading,sourceLabel,filters,overview,summaryMeta,status);
+summaryCard.append(heading,sourceLabel,v3Label,filters,overview,summaryMeta,researchNote,status);
 
 const chartCard=make('section',undefined,'gb-pnl-chart-card'),chartHead=make('div',undefined,'gb-pnl-chart-head'),chartTitle=make('div');
 const chartSummary=make('p','Loading month…','gb-pnl-chart-summary');
@@ -135,13 +143,13 @@ function syncLegacyScope(){
  if(state.date){input.value=state.date;input.dispatchEvent(new Event('change',{bubbles:true}))}
 }
 function saveState(){
- try{const url=new URL(root.location.href);url.searchParams.set('paperMonth',state.month);for(const [param,values] of [['paperCountries',state.countries],['paperLeagues',state.leagues]]){if(values.length)url.searchParams.set(param,values.join(','));else url.searchParams.delete(param)}if(state.source!=='reverse')url.searchParams.set('reverseSource',state.source);else url.searchParams.delete('reverseSource');if(state.date)url.searchParams.set('paperDay',state.date);else url.searchParams.delete('paperDay');root.history.replaceState(root.history.state,'',url.pathname+url.search+url.hash)}catch{/* Optional shareable state. */}
+ try{const url=new URL(root.location.href);url.searchParams.set('paperMonth',state.month);for(const [param,values] of [['paperCountries',state.countries],['paperLeagues',state.leagues]]){if(values.length)url.searchParams.set(param,values.join(','));else url.searchParams.delete(param)}if(state.source!=='reverse')url.searchParams.set('reverseSource',state.source);else url.searchParams.delete('reverseSource');if(state.v3Mode!=='reverse_v3_flat')url.searchParams.set('v3Stake',state.v3Mode);else url.searchParams.delete('v3Stake');if(state.date)url.searchParams.set('paperDay',state.date);else url.searchParams.delete('paperDay');root.history.replaceState(root.history.state,'',url.pathname+url.search+url.hash)}catch{/* Optional shareable state. */}
 }
 function initialState(){
- state.month=currentDay().slice(0,7);state.date=null;state.source='reverse';state.countries=[];state.leagues=[];
+ state.month=currentDay().slice(0,7);state.date=null;state.source='reverse';state.v3Mode='reverse_v3_flat';state.countries=[];state.leagues=[];
  try{const params=new URL(root.location.href).searchParams,month=params.get('paperMonth'),date=params.get('paperDay');
   state.countries=[...new Set((params.get('paperCountries')||'').split(',').filter(v=>Object.hasOwn(leagueGroups,v)))];state.leagues=[...new Set((params.get('paperLeagues')||'').split(',').filter(v=>allCodes.includes(v)))];
-  const source=params.get('reverseSource');if(Object.hasOwn(sources,source))state.source=source;
+  const source=params.get('reverseSource');if(Object.hasOwn(sources,source))state.source=source;const v3Mode=params.get('v3Stake');if(Object.hasOwn(v3Modes,v3Mode))state.v3Mode=v3Mode;
   if(month&&math.monthDays(month).length&&month<=currentDay().slice(0,7))state.month=month;
   if(date&&dates.validDay(date)&&date<=currentDay()){state.date=date;state.month=date.slice(0,7)}
  }catch{/* Defaults use the current UK month. */}
@@ -152,7 +160,10 @@ function styleNet(node,value){node.classList.toggle('gb-pnl-positive',finite(val
 function showSummary(report){
  scopeTitle.textContent=state.date?dateLabel(state.date):'Overall';
  syncFilters();sourceLabel.hidden=state.model!=='reverse';sourceSelect.value=state.source;
- subtitle.textContent=models[state.model]+' · '+(state.model==='reverse'?sources[state.source]+' · ':'')+(state.date?'Daily results':state.model==='odds'||state.model==='reverse'?'2026/27 season to date':'All recorded dates');
+ v3Label.hidden=state.model!=='reverse_v3';v3Select.value=state.v3Mode;
+ researchNote.hidden=!['reverse_v2','reverse_v3'].includes(state.model);
+ researchNote.textContent=state.model==='reverse_v3'?'Historical research only. V3: away wins in Turkey, Italy, Spain and France; Portugal Over 2.5 goals. Odds bands 1.50–1.99 and 2.50–3.99. Before 2 December 2026: retrospective; later selections are the prospective research period. No real bets are placed. Commission excluded.':state.model==='reverse_v2'?'V2 paper research: odds bands 1.50–1.99 and 2.50–3.99, original stakes. Results before 1 December 2026 are retrospective. Commission excluded.':'';
+ subtitle.textContent=models[state.model]+' · '+(state.model==='reverse'?sources[state.source]+' · ':state.model==='reverse_v3'?v3Modes[state.v3Mode]+' · ':'')+(state.date?'Daily results':state.model==='extra'?'All recorded dates':'2026/27 season to date');
  overall.setAttribute('aria-pressed',state.date?'false':'true');today.setAttribute('aria-pressed',state.date===currentDay()?'true':'false');
  betsTitle.textContent=state.date?'Bets · '+dateLabel(state.date):'All season bets';
  if(!report){clearSummary();return}
@@ -168,6 +179,10 @@ function showSummary(report){
  if(Number(recovery?.unrecovered??s.missing_odds)>0)bits.push(count(recovery?.unrecovered??s.missing_odds)+' still without odds');
  if(Number(s.missing_odds)>0&&recovery?.included_in_totals)bits.push(count(s.bets)+' with odds');
  if(finite(s.roi_pct))bits.push('ROI '+decimal.format(Number(s.roi_pct))+'%');
+ if(state.model==='reverse_v3'&&report.research_summary&&(report.date||null)===state.date){
+  const r=report.research_summary;
+  researchNote.textContent+=' Retrospective: '+count(r.retrospective_bets)+' selections, '+units(r.retrospective_pnl)+'. Prospective: '+count(r.prospective_bets)+' selections, '+units(r.prospective_pnl)+'.';
+ }
  summaryMeta.textContent=bits.join(' · ')+'. P&L uses verified results; stakes include pending bets.'+((report.historical_summary?.selections||0)>0?' Includes '+count(report.historical_summary.selections)+' reconstructed selections using archived pre-match prices, not live recorded bets.':'')+(state.model==='reverse'&&state.source==='reverse_exchange'?' Exchange commission excluded.':'');
 }
 function showChart(report){
@@ -219,7 +234,7 @@ function ensureVisible(el){if(!el)return;const left=el.offsetLeft;if(left<chartS
 function betCard(row){
  const card=make('article',undefined,'gb-pnl-bet'),fixture=make('div',undefined,'gb-pnl-bet-fixture');
  const stamp=Number.isFinite(Date.parse(row.kickoff_at))?shortDate.format(new Date(row.kickoff_at))+' UK':dateLabel(row.fixture_date);
- fixture.append(make('h4',(row.home||'Unknown team')+' v '+(row.away||'Unknown team')),make('small',[row.league,stamp,row.reconstructed?'Historical replay':null].filter(Boolean).join(' · ')));
+ fixture.append(make('h4',(row.home||'Unknown team')+' v '+(row.away||'Unknown team')),make('small',[row.league,stamp,row.reconstructed?'Historical replay':null,row.v3_retrospective===true||row.v2_retrospective===true?'Retrospective':row.v3_retrospective===false||row.v2_retrospective===false?'Prospective paper research':null].filter(Boolean).join(' · ')));
  const pick=make('div',undefined,'gb-pnl-bet-selection');
  let pickText=marketNames[row.market]||row.market||'Selection';if(row.outcome)pickText+=' · '+row.outcome;
  const recovered=row.status==='odds_unavailable'&&finite(row.recovered_odds)&&Number(row.recovered_odds)>1;
@@ -297,6 +312,7 @@ function selectMonth(month){
  state.month=month;state.date=null;state.offset=0;syncLegacyScope();saveState();load();
 }
 sourceSelect.addEventListener('change',()=>{if(!Object.hasOwn(sources,sourceSelect.value))return;state.source=sourceSelect.value;state.offset=0;saveState();load()});
+v3Select.addEventListener('change',()=>{if(!Object.hasOwn(v3Modes,v3Select.value))return;state.v3Mode=v3Select.value;state.offset=0;saveState();load()});
 overall.addEventListener('click',()=>selectDay(null));today.addEventListener('click',()=>selectDay(currentDay()));refresh.addEventListener('click',()=>load());
 previous.addEventListener('click',()=>selectMonth(math.shiftMonth(state.month,-1)));next.addEventListener('click',()=>selectMonth(math.shiftMonth(state.month,1)));
 monthInput.addEventListener('change',()=>selectMonth(monthInput.value));
