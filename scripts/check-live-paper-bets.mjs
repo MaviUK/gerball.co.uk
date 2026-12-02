@@ -96,7 +96,8 @@ for(const kind of ['market','league','home_team','away_team','bookmaker','season
  const group=breakdown.groups.filter(x=>x.kind===kind);
  assert.equal(group.reduce((n,x)=>n+x.bets,0),breakdown.total_bets,kind+' bets reconcile');
  assert.equal(group.reduce((n,x)=>n+x.settled,0),breakdown.settled_bets,kind+' settlements reconcile');
- assert.equal(group.reduce((n,x)=>n+Number(x.net_units),0),Number(breakdown.total_net_units),kind+' profit reconciles');
+ // Reconcile exact hundredths of a unit instead of binary floating-point sums.
+ assert.equal(group.reduce((n,x)=>n+Math.round(Number(x.net_units)*100),0),Math.round(Number(breakdown.total_net_units)*100),kind+' profit reconciles (hundredths of a unit)');
  for(const row of group){
   assert.equal(row.bets,row.settled+row.pending+row.review);
   assert.equal(row.settled,row.won+row.lost);

@@ -144,13 +144,29 @@ test('inactive feeds, empty captures, missing jobs and pending checks remain val
   assert.equal(returned.stages.recorder.records, 34);
 });
 
+test('reconciliation schedule matches the active hourly configuration', () => {
+  const payload = dataStatusFixture();
+  const job = payload.jobs.find(item => item.key === 'reconciliation');
+  assert.equal(job.schedule, '12 * * * *');
+  assert.equal(validPayload(payload), true);
+  job.expected_schedule = '30 * * * *';
+  job.schedule = '30 * * * *';
+  assert.equal(validPayload(payload), false, 'Obsolete expected schedule must be rejected');
+  job.expected_schedule = '12 * * * *';
+  job.configuration_matches = false;
+  assert.equal(validPayload(payload), false, 'Unacknowledged configuration mismatch must be rejected');
+  payload.stages.reconciliation.state = 'attention';
+  payload.stages.reconciliation.reason_code = 'job_configuration_changed';
+  assert.equal(validPayload(payload), true, 'A correctly reported mismatch is valid evidence');
+});
+
 test('the reported date follows London midnight and never fabricates import success', () => {
   const payload = JSON.parse(JSON.stringify(dataStatusFixture()).replaceAll('2026-11-24', '2026-07-14').replaceAll('2026-11-25', '2026-07-16'));
   payload.generated_at = '2026-07-14T23:30:00Z';
   payload.uk_date = '2026-07-15';
   payload.recent_days = [];
-  payload.jobs.find(job => job.key === 'reconciliation').next_run_at = '2026-07-15T00:30:00Z';
-  payload.stages.reconciliation.next_run_at = '2026-07-15T00:30:00Z';
+  payload.jobs.find(job => job.key === 'reconciliation').next_run_at = '2026-07-15T00:12:00Z';
+  payload.stages.reconciliation.next_run_at = '2026-07-15T00:12:00Z';
   assert.equal(validPayload(payload), true);
   payload.uk_date = '2026-07-14';
   assert.equal(validPayload(payload), false);

@@ -63,11 +63,21 @@ export function validReport(value,expected){
   ids.add(record.id);
   if(expected.model==='extra'){
    if(!['h2h_3_way_h1','halftime_fulltime','btts'].includes(record.market))return false;
-  }else if(['reverse','reverse_exchange','reverse_sportsbook'].includes(expected.model)){
+  }else if(['reverse','reverse_exchange','reverse_sportsbook','reverse_v2','reverse_v3','reverse_v3_flat'].includes(expected.model)){
    const opposite={H:'A',A:'H',O25:'U25',U25:'O25'};
    if(!Object.hasOwn(opposite,record.original_market)||opposite[record.original_market]!==record.market||
     record.original_id!==record.id)return false;
   }else if(!['H','D','A','O25','U25'].includes(record.market))return false;
+  if(expected.model==='reverse_v2'&&(record.model_version!=='reverse_v2_price_bands_1'||!finite(record.odds)||!((record.odds>=1.5&&record.odds<2)||(record.odds>=2.5&&record.odds<4))))return false;
+  if(['reverse_v3','reverse_v3_flat'].includes(expected.model)){
+   const leagueMarkets={T1:'A',I1:'A',SP1:'A',F1:'A',P1:'O25'};
+   if(!Object.hasOwn(leagueMarkets,record.league)||leagueMarkets[record.league]!==record.market||
+    record.season!=='2627'||record.model_version!=='reverse_v3_league_market_1'||
+    record.v3_retrospective!==(record.date<'2026-12-02')||!finite(record.odds)||
+    !((record.odds>=1.5&&record.odds<2)||(record.odds>=2.5&&record.odds<4))||
+    !Number.isInteger(record.original_units)||record.original_units<1||record.original_units>5||
+    (expected.model==='reverse_v3_flat'?record.units!==1:record.units!==record.original_units))return false;
+  }
   if(record.status==='odds_unavailable'){
    if(!['reverse','reverse_exchange','reverse_sportsbook'].includes(expected.model)||record.odds!==null||record.won!==null||record.net_units!==null)return false;
   }else if(!finite(record.odds)||record.odds<=1)return false;
@@ -91,7 +101,7 @@ export function createHandler({env=name=>globalThis.Deno?.env.get(name),fetchImp
   const today=ukDay(now()),model=params.get('model')??'odds',month=params.get('month')??today.slice(0,7),
    date=params.get('date'),rawQuery=params.get('q')??'',query=rawQuery.trim().toLowerCase(),
    rawLimit=params.get('limit')??'100',rawOffset=params.get('offset')??'0';
-  if(!['odds','reverse','reverse_exchange','reverse_sportsbook','extra'].includes(model)||!/^\d{4}-\d{2}$/.test(month)||
+  if(!['odds','reverse','reverse_exchange','reverse_sportsbook','reverse_v2','reverse_v3','reverse_v3_flat','extra'].includes(model)||!/^\d{4}-\d{2}$/.test(month)||
    !validDay(month+'-01')||month>today.slice(0,7)||
    (date!==null&&(!validDay(date)||date.slice(0,7)!==month||date>today))||
    rawQuery.length>100||/[\u0000-\u001f\u007f]/.test(rawQuery)||
