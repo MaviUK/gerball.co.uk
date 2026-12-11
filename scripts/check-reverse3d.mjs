@@ -49,8 +49,61 @@ close(unresolved.reduce((n,t)=>n+t.loss,0),s.open_loss);
 const marker="const section=make('section',undefined,'card')";
 assert(js.includes(marker),'Dashboard test seam missing');
 const root={document:{getElementById:()=>({})}};
-new vm.Script(js.replace(marker,"root.__reverse3dQA={validReport,aggregate};return;\n"+marker)).runInNewContext({window:root});
+new vm.Script(js.replace(marker,"root.__reverse3dQA={validReport,aggregate,validDaily,dayRows,dailyTotals,dayUK,monthDays};return;\n"+marker)).runInNewContext({window:root});
 assert(root.__reverse3dQA.validReport(r),'Frontend must accept reconciled server report');
 close(root.__reverse3dQA.aggregate(r.records).pnl,s.pnl);
 assert(!root.__reverse3dQA.validReport({...r,summary:{...s,open:s.open+1}}),'Frontend must reject corrupted totals');
 console.log('Reverse3D: '+s.bets+' historical bets, '+s.open+' open sequences, carry-over and UI contract verified.');
+
+// Frozen daily selections have their own public read-only history, separate from the replay.
+const dailyResponse=await fetch(url+'/rest/v1/gerball_reverse3d_daily?select=match_date,report&order=match_date.desc&limit=3',{headers:{apikey:key},signal:AbortSignal.timeout(15000)});
+assert.equal(dailyResponse.status,200,'Daily paper capture unavailable');
+const captured=await dailyResponse.json();assert(Array.isArray(captured));
+const qa=root.__reverse3dQA;
+for(const x of captured)assert(qa.validDaily(x.report,x.match_date),'Invalid frozen capture');
+const today=qa.dayUK(),fixture={version:'reverse3d_daily_v1',model:'reverse3d',date:today,captured_at:today+'T09:00:00Z',late:false,additional_source_rows:0,rows:[{
+ id:'test',date:today,home:'Home Test',away:'Away Test',league:'F1',market:'A',odds:2.5,bookmaker:'Test archive',kickoff_at:today+'T19:45:00Z',
+ allocation_status:'captured',source_status:'pending',won:null,paper_pnl:null,stake:4,parts:[{team:'Home Test',level:1,prior_loss:0,stake:2/3},{team:'Away Test',level:3,prior_loss:2,stake:10/3}]
+}]};
+assert(qa.validDaily(fixture,today));
+assert(!qa.validDaily({...fixture,rows:[{...fixture.rows[0],stake:400}]},today),'Reject invalid frozen stake');
+assert(!qa.validDaily({...fixture,rows:[fixture.rows[0],fixture.rows[0]]},today),'Reject duplicated selections');
+const pending=qa.dayRows(r,new Map([[today,fixture]]),today);
+assert.equal(pending.length,1);assert.equal(pending[0].frozen,true);
+assert.equal(qa.dailyTotals(pending).pending,1);
+assert.equal(qa.dailyTotals(pending).stake,4);
+assert.equal(qa.dailyTotals(pending).settledStake,0);
+assert.equal(qa.dailyTotals(pending).roi,null);
+const settled={...pending[0],won:true,pnl:6,status:'settled'};
+assert.equal(qa.dailyTotals([settled]).pnl,6);
+assert.equal(qa.dailyTotals([settled]).wins,1);
+assert.equal(qa.dailyTotals([settled]).roi,150);
+assert.equal(qa.dayRows(r,new Map([[today,fixture]]),today,'P1').length,0);
+assert.equal(qa.monthDays('2024-02').length,29);
+// Exercise actual page initialization, navigation and rendering without network or a browser.
+class Element{
+ constructor(tag){this.tagName=tag;this.children=[];this.dataset={};this.value='';this.hidden=false;this.textContent='';this.listeners={};this.style={setProperty(){}};this.classList={toggle(){}};}
+ append(...items){this.children.push(...items);}
+ replaceChildren(...items){this.children=items;}
+ setAttribute(k,v){this[k]=v;}
+ addEventListener(k,fn){this.listeners[k]=fn;}
+}
+const uiPane=new Element('section'),uiHost=new Element('div'),uiView=new Element('div');
+uiHost.dataset.paperTab='reverse3d';
+const doc={getElementById:id=>({'paperBets':uiHost,'view-picks':uiView,'gb-paper-pane-reverse3d':uiPane}[id]),createElement:tag=>new Element(tag),addEventListener(){}};
+const uiRoot={document:doc,addEventListener(){},fetch:async path=>({ok:true,json:async()=>path.includes('gerball_reverse3d_daily')?[{match_date:today,report:fixture}]:[{report:r,refreshed_at:new Date().toISOString()}]})};
+new vm.Script(js).runInNewContext({window:uiRoot,CLOUD_URL:'https://test.invalid',CLOUD_KEY:'test',AbortController,AbortSignal});
+await new Promise(resolve=>setImmediate(resolve));
+const tree=node=>[node,...node.children.flatMap(tree)];
+const nodes=tree(uiPane),texts=nodes.map(x=>x.textContent);
+assert(texts.includes("Today's paper bets"),'Today-first heading missing');
+assert(texts.includes('Home Test v Away Test'),'Pending selection must render');
+assert(texts.includes('Away Test to win'),'Selection text missing');
+assert(texts.includes('4.00 u'),'Frozen paper stake missing');
+assert(texts.includes('Pending'),'Pending result missing');
+assert(texts.some(x=>x.includes('Away Test · L3')),'Team recovery level missing');
+assert(nodes.some(x=>x.dataset.date===today),'Clickable day missing');
+assert.equal(uiPane.children[0].children[0].className,'gb-pnl-ledger','Daily card must be first');
+const oldDay=nodes.find(x=>x.dataset.date&&x.dataset.date<today);
+if(oldDay){oldDay.listeners.click();assert(tree(uiPane).some(x=>x.textContent.startsWith('Paper bets · ')),'Day navigation must update daily list');}
+console.log('Reverse3D: frozen daily capture, today-first cards, pending state and calendar navigation verified.');
