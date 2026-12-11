@@ -10,6 +10,7 @@ const configs=[
  {id:'reverse',label:'Reverse bets',short:'Opposite H / A & O / U',caption:'Reverse paper bets · same units · no draws'},
  {id:'reverse_v2',label:'Reverse V2',short:'Refined odds bands',caption:'Retrospective paper-bet research using best available archived prices'},
  {id:'reverse_v3',label:'Reverse V3',short:'Selected league and market groups',caption:'Paper research only; flat or original-weight singles'},
+ {id:'reverse3d',label:'Reverse3D',short:'Continuous team recovery',caption:'Historical paper research · independent team sequences carried across seasons'},
  {id:'extra',label:'Extra markets',short:'HT · FT · BTTS',caption:'Additional markets and saved experimental bets'},
  {id:'v1',label:'Form V1',short:'No bookmaker odds',caption:'Historical form and venue-based probabilities'},
  {id:'v2',label:'Form V2',short:'No bookmaker odds',caption:'Opponent strength, H2H and multi-market predictions'},
@@ -116,7 +117,7 @@ function scopeNotice(){
  alert.hidden=!(history&&['reverse','v1'].includes(tab));
  alert.textContent=history?'Complete history is selected. Some fixture-level views need an individual date.':'';
  details.hidden=select?.value==='history'||doc.getElementById('pb-ledger-date')?.value!==root.GerballPaperDates?.day(new Date());
- toolbar.hidden=['accuracy','reports'].includes(tab);
+ toolbar.hidden=['accuracy','reports','reverse3d'].includes(tab);
 }
 function activate(next,remember=true,focus=false){
  const id=valid(next),previous=host.dataset.paperTab;
