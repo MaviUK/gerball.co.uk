@@ -94,18 +94,19 @@ section.append(head,filters,summary,summaryMeta,updated);
 const dailyCard=make('section',undefined,'gb-pnl-ledger'),dailyHead=make('div',undefined,'gb-pnl-ledger-head'),dailyTitle=make('h3',"Today's paper bets"),datePicker=make('input');datePicker.type='date';datePicker.setAttribute('aria-label','Match date');datePicker.min='2023-08-01';datePicker.max=dayUK();datePicker.style.width='auto';
 dailyHead.append(dailyTitle,datePicker);
 const dailyMeta=make('p','Loading saved daily selections…','gb-pnl-list-meta');dailyMeta.setAttribute('role','status');
+const dailyUnits=make('p','Total paper units: —','gb-pnl-list-meta');dailyUnits.style.cssText='font-size:16px;font-weight:750;color:var(--pnl-ink);margin:8px 0 4px';
 const dailyStats=make('div',undefined,'gb-pnl-month-stats'),dailyValues={};
 function periodTiles(parent,values,entries){for(const [k,label]of entries){const v=make('strong','—'),tile=make('div',undefined,'gb-pnl-month-stat');tile.append(make('span',label),v);parent.append(tile);values[k]=v;}}
 const periodFields=[['pnl','Net P&L'],['roi','ROI'],['bets','Selections'],['wins','Wins'],['losses','Losses'],['stake','Paper units']];
 periodTiles(dailyStats,dailyValues,periodFields);
 const dailyEmpty=make('p','Loading…','gb-pnl-empty'),dailyList=make('div',undefined,'gb-pnl-bet-list');
-dailyCard.append(dailyHead,dailyMeta,dailyStats,dailyEmpty,dailyList);
+dailyCard.append(dailyHead,dailyMeta,dailyUnits,dailyList,dailyEmpty,dailyStats);
 const chart=make('section',undefined,'gb-pnl-chart-card'),chartHead=make('div',undefined,'gb-pnl-chart-head'),chartHeading=make('div'),chartCaption=make('p','','gb-pnl-chart-summary');
 chartHeading.append(make('h3','Daily P&L'),chartCaption);
 const monthNav=make('div',undefined,'gb-pnl-month-nav'),previousMonth=button('Previous'),nextMonth=button('Next'),month=make('input',undefined,'gb-pnl-month-picker');month.type='month';month.setAttribute('aria-label','Chart month');month.min='2023-08';month.max=dayUK().slice(0,7);
 monthNav.append(previousMonth,month,nextMonth);chartHead.append(chartHeading,monthNav);
 const chartStats=make('div',undefined,'gb-pnl-month-stats'),chartValues={};periodTiles(chartStats,chartValues,periodFields);
-const chartNote=make('p','Tap a day to view its selections. Captured dates use frozen paper results; earlier dates use retrospective replay.','gb-pnl-chart-note');
+const chartNote=make('p','Tap a day to view its selections and paper units directly below. Captured dates use frozen paper results; earlier dates use retrospective replay.','gb-pnl-chart-note');
 const periodMeta=make('p','','gb-pnl-month-meta');
 const legend=make('div',undefined,'gb-pnl-chart-legend');for(const [label,cls]of [['Profit','is-profit'],['Loss','is-loss'],['Pending','is-pending']])legend.append(make('span',label,cls));
 const area=make('div',undefined,'gb-pnl-chart-area'),axis=make('div',undefined,'gb-pnl-axis'),axisTop=make('span','—'),axisBottom=make('span','—');axis.append(axisTop,make('span','0'),axisBottom);
@@ -122,7 +123,7 @@ const risk=make('p','','gb-pnl-list-meta');seasons.body.append(risk,seasonTable.
 const recMeta=make('p','','gb-pnl-list-meta'),recSelect=make('select');recSelect.setAttribute('aria-label','Recovery status');for(const [v,t]of [['','All open sequences'],...Object.entries(statuses)]){const o=make('option',t);o.value=v;recSelect.append(o);}
 recovery.body.append(make('p','Recovery state is reconstructed from settled results across all seasons. Outside-league teams are dormant; unconfirmed teams lack current-season match evidence.','gb-pnl-list-meta'),recMeta,recSelect,recTable.wrap);
 const pageLabel=make('span','','gb-pnl-list-meta'),prev=button('Previous'),next=button('Next'),pager=make('div',undefined,'gb-pnl-actions');pager.append(prev,pageLabel,next);history.body.append(betsTable.wrap,pager);
-dashboard.append(dailyCard,section,chart,seasons.d,recovery.d,history.d);pane.append(dashboard);
+dashboard.append(section,chart,dailyCard,seasons.d,recovery.d,history.d);pane.append(dashboard);
 let report=null,snapshots=new Map(),selectedDay=dayUK(),selectedMonth=selectedDay.slice(0,7),page=0,lastLoaded=0,controller=null,loadedDate='';const PAGE=50;
 const query=()=>search.value.trim().toLowerCase();
 function options(sel,items){const value=sel.value;sel.replaceChildren();for(const [v,t]of items){const o=make('option',t);o.value=v;sel.append(o);}sel.value=items.some(x=>x[0]===value)?value:'';}
@@ -135,7 +136,7 @@ function betCard(r){
  const chosen=r.market==='A'?r.away+' to win':markets[r.market]||r.market;
  pick.append(make('strong',chosen),make('small',r.bookmaker||'Archived price'));
  if(r.parts.length)pick.append(make('small',r.parts.map(p=>p.team+' · L'+p.level+' · '+units(p.stake)).join(' / ')));
- stake.append(make('strong',units(r.stake)),make('small','Odds '+number.format(r.odds)));
+ stake.append(make('strong',units(r.stake)),make('small','Paper units · odds '+number.format(r.odds)));
  if(r.frozen&&r.source_changed)stake.append(make('small','Source changed; original paper price retained'));
  const labels={after_kickoff:'Captured too late',unavailable:'Unavailable',same_day_conflict:'Overlapping team',prior_unsettled:'Prior result unverified'};
  const label=r.frozen&&r.allocation_status!=='captured'?labels[r.allocation_status]:r.status==='settled'&&r.won===true?'Won':r.status==='settled'&&r.won===false?'Lost':r.status==='review'?'Needs review':'Pending';
@@ -149,6 +150,7 @@ function renderDaily(){
  datePicker.value=date;datePicker.max=dayUK();today.setAttribute('aria-pressed',String(date===dayUK()&&selectedDay!==null));
  if(r){dailyMeta.textContent=(r.late?'Published after 10am UK · ':'Published by 10am UK · ')+'Frozen '+timeLabel(r.captured_at)+' · '+a.bets+' selections · '+a.pending+' awaiting verified results'+(r.additional_source_rows?' · '+r.additional_source_rows+' later source selections excluded':'')+(a.unallocated?' · '+a.unallocated+' without a paper stake':'');}
  else dailyMeta.textContent=date===dayUK()?'No daily batch captured yet. An empty list does not confirm that the source feed is complete.':'No frozen batch for this date. Showing settled historical replay, if available.';
+ dailyUnits.textContent='Total paper units: '+units(a.stake)+' · '+a.bets+' '+(a.bets===1?'selection':'selections');
  paintPeriod(dailyValues,a);dailyList.replaceChildren();for(const x of rows)dailyList.append(betCard(x));dailyEmpty.hidden=rows.length>0;dailyEmpty.textContent=r?'No selections match these filters.':date===dayUK()?'No frozen selections available for today.':'No settled replay selections for this date.';
 }
 function renderChart(){
@@ -208,7 +210,7 @@ async function load(force=false){
 }
 function selectDate(d){if(!d||d>dayUK()||d<'2023-08-01')return;selectedDay=d;selectedMonth=d.slice(0,7);render();}
 function moveMonth(n){const d=new Date(selectedMonth+'-01T12:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);const m=d.toISOString().slice(0,7);if(m<month.min||m>month.max)return;selectedMonth=m;selectedDay=null;render();}
-today.addEventListener('click',()=>selectDate(dayUK()));overall.addEventListener('click',()=>{season.value='';league.value='';search.value='';selectedDay=null;selectedMonth=dayUK().slice(0,7);page=0;render();});
+today.addEventListener('click',()=>{league.value='';search.value='';selectDate(dayUK());});overall.addEventListener('click',()=>{season.value='';league.value='';search.value='';selectedDay=null;selectedMonth=dayUK().slice(0,7);page=0;render();});
 datePicker.addEventListener('change',()=>selectDate(datePicker.value));month.addEventListener('change',()=>{if(month.value>=month.min&&month.value<=month.max){selectedMonth=month.value;selectedDay=null;render();}});previousMonth.addEventListener('click',()=>moveMonth(-1));nextMonth.addEventListener('click',()=>moveMonth(1));
 for(const control of [season,league,search,recSelect])control.addEventListener(control===search?'input':'change',()=>{page=0;render();});
 prev.addEventListener('click',()=>{page--;render();});next.addEventListener('click',()=>{page++;render();});refresh.addEventListener('click',()=>load(true));
