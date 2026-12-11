@@ -103,7 +103,13 @@ assert(texts.includes('4.00 u'),'Frozen paper stake missing');
 assert(texts.includes('Pending'),'Pending result missing');
 assert(texts.some(x=>x.includes('Away Test · L3')),'Team recovery level missing');
 assert(nodes.some(x=>x.dataset.date===today),'Clickable day missing');
-assert.equal(uiPane.children[0].children[0].className,'gb-pnl-ledger','Daily card must be first');
+const sections=uiPane.children[0].children;
+assert.equal(sections[0].className,'gb-pnl-summary-card','Overall summary first');
+assert.equal(sections[1].className,'gb-pnl-chart-card','Chart second');
+assert.equal(sections[2].className,'gb-pnl-ledger','Selected-day paper bets immediately after the chart');
+assert(texts.includes('Total paper units: 4.00 u · 1 selection'),'Prominent total paper units must render');
+assert(texts.includes('Paper units · odds 2.50'),'Per-match units and odds label missing');
+assert(sections[2].children.findIndex(x=>x.className==='gb-pnl-bet-list')<sections[2].children.findIndex(x=>x.className==='gb-pnl-month-stats'),'Selection cards must precede detailed day totals');
 const oldDay=nodes.find(x=>x.dataset.date&&x.dataset.date<today);
 if(oldDay){oldDay.listeners.click();assert(tree(uiPane).some(x=>x.textContent.startsWith('Paper bets · ')),'Day navigation must update daily list');}
-console.log('Reverse3D: frozen daily capture, today-first cards, pending state and calendar navigation verified.');
+console.log('Reverse3D: frozen daily capture, chart-following cards, explicit units, pending state and calendar navigation verified.');
